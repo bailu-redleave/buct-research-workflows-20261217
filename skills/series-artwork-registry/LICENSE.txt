@@ -1,0 +1,3 @@
+Use and attribution
+
+These original implementation files and synthetic examples are provided for inspection, execution, evaluation and reproduction of the accompanying workflow, including adaptation to a supplied evaluation case. Retain this notice with copies. Rights to other materials, including user data, fonts, source documents and third-party packages, remain with their holders. No rights to those materials are granted here. No warranty is provided. Check outputs before relying on them.

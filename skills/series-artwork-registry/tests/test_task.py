@@ -1,0 +1,116 @@
+import sys
+sys.dont_write_bytecode = True
+import csv, json, shutil, os, sqlite3, tempfile, unittest, hashlib, math, contextlib, io, subprocess, random
+from pathlib import Path
+HOME=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(HOME/"scripts"))
+import run as engine
+from caseio import read_json,write_csv,read_csv,write_text,execute,dump,verify_manifest,sha,table
+from delivery import confirm,scan
+
+class Case(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.base=Path(self.tmp.name)
+        self.root=self.base/"input"
+        self.root.mkdir()
+        self.out=self.base/"work"
+    def save(self,name,text):
+        write_text(self.root/name,text)
+    def build(self,cfg,tag="work"):
+        rules=self.base/(tag+".json")
+        write_text(rules,dump(cfg))
+        self.out=self.base/tag
+        a=execute(engine.run,self.root,rules,self.out)
+        self.assertEqual(a,verify_manifest(self.out))
+        self.assertTrue(a["files"])
+        return a
+    def test_contract_identity(self):
+        self.save("case.json",dump({"case_id":"003","output_contract":{"type":"object","required":["case_id","value"],"properties":{"value":{"type":"integer"}}}}))
+        self.save("valid.json",dump({"case_id":"003","value":0}))
+        self.save("wrong.json",dump({"case_id":3,"value":0}))
+        self.save("invalid.json",dump({"case_id":"003","value":False}))
+        for name in ["wrong.json","invalid.json"]:
+            with self.assertRaises(ValueError):
+                confirm(self.root/"case.json",self.root/name,self.root,[])
+        self.assertEqual(confirm(self.root/"case.json",self.root/"valid.json",self.root,["case.json"])["fields"],2)
+        with contextlib.redirect_stdout(io.StringIO()):scan(self.root,self.base/"manifest.json")
+        self.assertEqual(read_json(self.base/"manifest.json")["case_id"],"003")
+    def test_reject_ambiguous_json(self):
+        for j,s in enumerate(['{"a":2,"a":3}','{"field":1e999}','{"x":NaN}']):
+            name=str(j)+".json";self.save(name,s)
+            with self.assertRaises(ValueError):read_json(self.root/name)
+    def test_no_overwrite(self):
+        self.save("input.txt","preserved")
+        self.save("rules.json","{}")
+        with self.assertRaises(ValueError):execute(engine.run,self.root,self.root/"rules.json",self.root)
+        self.assertEqual((self.root/"input.txt").read_text(encoding="utf-8"),"preserved")
+    def test_report_integrity(self):
+        self.out.mkdir();write_text(self.out/"audit.json",'{"files":[]}')
+        verify_manifest(self.out)
+        write_text(self.out/"late.txt","added")
+        with self.assertRaises(ValueError):verify_manifest(self.out)
+    def source_svg(self):
+        self.save("before.svg",'<svg xmlns="http://www.w3.org/2000/svg" width="400" height="180" viewBox="0 0 400 180"><rect x="10" y="10" width="99" height="44" id="meter" style="fill:#333333;stroke:#000000"/><g transform="translate(5 6)"><text x="22" y="82" id="reading">0.85 ± 0.02 V</text></g><path id="link" d="M10 80 H210" stroke="black"/></svg>')
+        return {"styles":{"object":{"fill":"#178077"},"text":{"font-size":"20","font-family":"Arial","fill":"#183942"}},
+                "figures":[{"id":"tested","source":"before.svg","preserve_text":["0.85 ± 0.02 V"],"mapping":{"meter":"object","reading":"text"},"expected":{"text":1,"object":1}}],"preview":False}
+    def test_a_inline_revision(self):
+        cfg=self.source_svg();a=self.build(cfg)
+        self.assertEqual(a["completed"],1,a)
+        root=engine.E.parse(self.out/"tested.svg");nodes=engine.lookup(root.getroot())
+        self.assertEqual(nodes["meter"].get("style"),"fill:#178077;stroke:#000000")
+        self.assertEqual(nodes["link"].get("d"),"M10 80 H210")
+        self.assertEqual(nodes["reading"].text,"0.85 ± 0.02 V")
+        self.assertEqual(a["changed_objects"],2)
+    def test_b_nested_icon_instances(self):
+        self.save("icon.svg",'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs><linearGradient id="g"><stop offset="0" stop-color="#007766"/><stop offset="1" stop-color="#114466"/></linearGradient><path id="p" d="M5 5 H95 V95 H5Z" fill="url(#g)"/></defs><use href="#p"/></svg>')
+        cfg={"assets":{"square":"icon.svg"},"styles":{"wire":{"stroke":"#004466","stroke-width":"3"},"end":{"fill":"#004466"}},
+         "preview":False,"figures":[{"id":"pair","canvas":[420,160],"nodes":[{"id":"A","kind":"icon","box":[10,20,110,110],"basis":"source A","asset":"square"},{"id":"B","kind":"icon","box":[270,20,110,110],"basis":"source B","asset":"square"}],
+         "edges":[{"id":"A-B","from":"A","to":"B","points":[[128,80],[258,80]],"role":"wire","arrow":"end"}]}]}
+        r=self.build(cfg);self.assertEqual(r["asset_uses"],2,r)
+        q=engine.E.parse(self.out/"pair.svg").getroot()
+        self.assertEqual(len(q.findall(".//"+engine.tag("use"))),2)
+        engine.check_links(q)
+        self.assertEqual(len(engine.lookup(q)),8)
+        links=read_csv(self.out/"asset_map.csv")
+        self.assertEqual(links[0]["sha256"],links[1]["sha256"])
+    def test_c_partial_and_locked_labels(self):
+        cfg=self.source_svg();cfg["figures"].append(dict(cfg["figures"][0],id="hold",preserve_text=["0.95 ± 0.02 V"]))
+        d=self.build(cfg)
+        self.assertEqual((d["completed"],d["status"]),(1,"partial"))
+        self.assertTrue((self.out/"tested.svg").is_file());self.assertFalse((self.out/"hold.svg").exists())
+    def test_duplicate_ids(self):
+        cfg=self.source_svg()
+        self.save("bad.svg",'<svg xmlns="http://www.w3.org/2000/svg"><rect id="same"/><rect id="same"/></svg>')
+        cfg["figures"][0]["source"]="bad.svg"
+        self.assertEqual(self.build(cfg)["completed"],0)
+    def test_unresolved_image(self):
+        cfg=self.source_svg()
+        self.save("outer.svg",'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><image id="old" href="images/old.png" width="50" height="50"/></svg>')
+        cfg["figures"][0].update(source="outer.svg",mapping={},preserve_text=[],expected={})
+        d=self.build(cfg);self.assertEqual(d["completed"],0);self.assertIn("explicit mapping",d["warnings"][0])
+    def test_mismatched_counts(self):
+        cfg=self.source_svg();cfg["figures"][0]["expected"]["object"]=2
+        self.assertEqual(self.build(cfg)["completed"],0)
+    def test_no_geometry_restyle(self):
+        cfg=self.source_svg();cfg["styles"]["object"]["x"]="180"
+        with self.assertRaises(ValueError):self.build(cfg)
+    def test_raster_target_and_protection(self):
+        try:from PIL import Image,ImageDraw
+        except ImportError as e:raise RuntimeError("install Pillow before testing") from e
+        im=Image.new("RGBA",(220,100),"white")
+        dr=ImageDraw.Draw(im)
+        for x in [10,130]:dr.rectangle((x,5,x+49,55),fill="#FF5500")
+        im.save(self.root/"original.png")
+        cfg={"styles":{"disk":{"fill":"#006699"}},"figures":[{"id":"update","source":"original.png","protected":[[120,0,220,100]],
+             "patches":[{"id":"left","box":[0,0,110,100],"role":"disk","old":"#FF5500","basis":"left only","min_pixels":2550,"max_pixels":2550}]}]}
+        d=self.build(cfg);self.assertEqual(d["completed"],1,d)
+        with Image.open(self.out/"update.png") as revised:
+            self.assertEqual(revised.getpixel((35,25)),(0,102,153,255))
+            self.assertEqual(revised.crop((110,0,220,100)).tobytes(),im.crop((110,0,220,100)).tobytes())
+        cfg["figures"][0]["patches"][0]["box"][2]=220
+        self.assertEqual(self.build(cfg,"overlap")["completed"],0)
+
+if __name__ == "__main__":
+    unittest.main()
