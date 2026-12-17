@@ -6,6 +6,7 @@ from pathlib import Path
 from xml.etree import ElementTree as E
 from caseio import main,child,require,read_json,dump,sha,write_csv,write_text
 from vector import internal,export_svg
+from pixelproof import screen
 from slots import bind,audit_uses
 SVG="http://www.w3.org/2000/svg"
 XL="http://www.w3.org/1999/xlink"
@@ -234,7 +235,8 @@ def process(root,job,styles,assets,preview,out):
     if preview:
         try:raster=export_svg(output,"png")
         except (OSError,ValueError) as e:notes.append(str(e))
-    return {"id":identifier,"source_sha256":init,"file":output.name,"sha256":sha(output),"preview":raster,
+    witness=screen(output,raster,job,notes)
+    return {"id":identifier,"witnesses":witness,"source_sha256":init,"file":output.name,"sha256":sha(output),"preview":raster,
             "preserved":labels,"locked_sha256":locked,"actions":actions,"roles":counts,"assets":events,
             "changed_objects":sum(int(x["changed"]) for x in actions)+sum("slot_kind" in e for e in events),
             "asset_counts":uses,"review":notes}

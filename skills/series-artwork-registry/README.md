@@ -4,7 +4,7 @@
 
 ## 环境
 
-Python 3.9 或更新版本。SVG 操作只需标准库，位图处理需 Pillow 10 或以上。PNG 预览可用 resvg-py、CairoSVG 或 Inkscape。建议 python3 -m pip install Pillow resvg-py。图像模型使用运行环境提供的接口。没有随包发布模型、原图或字体。
+Python 3.9 或更新版本。SVG 操作只需标准库，位图处理需 Pillow 10 或以上。PNG 预览可用 resvg-py、CairoSVG 或 Inkscape。建议 python3 -m pip install Pillow resvg-py。图像模型使用运行环境提供的接口。没有随包发布模型、原图或字体。 像素见证与完整自测需安装 Pillow 并提供可用的 PNG 渲染器。
 
 ## 复现一个小案例
 

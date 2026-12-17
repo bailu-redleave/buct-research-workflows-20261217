@@ -160,6 +160,34 @@ class Case(unittest.TestCase):
     def test_ancestor_visibility(self):
         cfg=self.binding('<g style="display:none"><rect id="p" width="130" height="50"/></g>',[{"id":"p"}])
         self.assertIn("hidden",self.build(cfg)["warnings"][0])
+    def test_pixel_witness(self):
+        self.save("render.svg",'<svg xmlns="http://www.w3.org/2000/svg" width="260" height="150" viewBox="0 0 260 150"><rect width="260" height="150" fill="white"/><rect id="well" x="10" y="10" width="80" height="90" fill="black"/><rect id="behind" x="150" y="10" width="80" height="90"/><rect x="150" y="5" width="80" height="98" fill="#345468"/></svg>')
+        cfg={"styles":{"sample":{"fill":"#146358"}},"figures":[{"id":"rendered","source":"render.svg","mapping":{"well":"sample","behind":"sample"},
+                "witnesses":[{"id":"well","within":[10,10,90,100],"color":"#146358","min_color_pixels":7200},"behind"]}]}
+        a=self.build(cfg)
+        self.assertEqual(a["status"],"needs_review",a)
+        proof=read_json(self.out/"series_review.json")[0]["witnesses"]
+        self.assertEqual(proof[0]["visible_pixels"],7200);self.assertTrue(proof[0]["passed"])
+        self.assertFalse(proof[1]["passed"]);self.assertEqual(proof[1]["visible_pixels"],0)
+        self.assertEqual(proof[0]["outside_pixels"],0)
+    def test_wrong_color_or_extent(self):
+        self.save("mark.svg",'<svg xmlns="http://www.w3.org/2000/svg" width="150" height="120"><rect id="unit" x="11" y="11" width="100" height="60"/></svg>')
+        cfg={"styles":{"ink":{"fill":"#16695f"}},"figures":[{"id":"held","source":"mark.svg","mapping":{"unit":"ink"},
+             "witnesses":[{"id":"unit","color":"#ff3366","within":[0,0,60,120]}]}]}
+        a=self.build(cfg);self.assertEqual(a["status"],"needs_review")
+        item=read_json(self.out/"series_review.json")[0]["witnesses"][0]
+        self.assertEqual((item["color_pixels"],item["outside_pixels"],len(item["flags"])),(0,3060,2))
+    def test_absent_preview_is_not_a_pass(self):
+        cfg=self.source_svg();cfg["figures"][0]["witnesses"]=["meter"]
+        a=self.build(cfg);self.assertEqual(a["status"],"needs_review")
+        self.assertIn("pixel inspection incomplete",a["warnings"][0])
+        self.assertTrue((self.out/"tested.svg").is_file())
+    def test_underpaint_differs_from_bounding_box(self):
+        self.save("hidden.svg",'<svg xmlns="http://www.w3.org/2000/svg" width="260" height="150"><rect id="bg" width="260" height="150" fill="#f7f7f7"/><circle id="disk" cx="30" cy="30" r="14"/></svg>')
+        cfg={"styles":{"paint":{"fill":"#f7f7f7"}},"figures":[{"id":"inspect","source":"hidden.svg","mapping":{"disk":"paint"},"witnesses":["disk"]}]}
+        a=self.build(cfg);self.assertEqual(a["status"],"needs_review")
+        item=read_json(self.out/"series_review.json")[0]["witnesses"][0]
+        self.assertEqual(item["visible_pixels"],0)
 
 if __name__ == "__main__":
     unittest.main()
