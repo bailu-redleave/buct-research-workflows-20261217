@@ -9,3 +9,26 @@
 ## 来源
 
 各工具根据任务描述和先前方法评审中发现的失效场景独立实现。代码与文档由 AI 辅助完成。维护仓库仅用于托管这些工作流，仓库账号不代表提交者身份。原始案例、参赛轨迹、账号信息与评审记录均不在仓库内。
+
+## 北化第二期修订版 v4.1.2
+
+下列九个目录基于 [Research Skill Contributors 的 MIT 许可源码](https://github.com/MI2007-commits/buct-ppt-skills/tree/e85ac6db44e0d1b109922451871e462aeff44730/skills) 修订，保留各目录的许可证。原有工作流可继续按原路径使用。
+
+| 题号 | 使用说明 | 本次修复 |
+| --- | --- | --- |
+| 01 | [科研数据清洗与处理](skills/scientific-data-cleaner/SKILL.md) | 保留重名表头、自动补名与超出表头宽度的字段。缺失主键的记录逐行保留，避免误合并。 |
+| 02 | [统计分析与结果解读](skills/statistical-analysis-interpreter/SKILL.md) | 精确匹配大整数缺失码，识别 Unicode 负号。对因果和来源措辞分别检查警告类型与交付状态。 |
+| 03 | [科研数据可视化](skills/research-data-visualizer/SKILL.md) | 绘图保留数值为零的分组，区分缺失值与有效值。拒绝含重复键或非有限数的 JSON 表格。 |
+| 04 | [科研多步骤数据分析](skills/multistep-scientific-data-analysis/SKILL.md) | 统一解析含千位分隔符或 Unicode 负号的数值。描述性统计中的真实零值按零显示。 |
+| 05 | [科研绘图·系列图素材与风格统一](skills/figure-series-style-unifier/SKILL.md) | 按 SVG 层叠规则合成颜色透明度与填充、描边、渐变色标的不透明度，修正百分比颜色舍入。 |
+| 06 | [科研绘图·文字修正与中英双语排版](skills/figure-text-bilingual-fixer/SKILL.md) | 限制高分辨率图像的边缘坐标。只用标签框外的像素计算亮度相关性和结构相似度，避免框内修改干扰。 |
+| 08 | [论文转学术 PPT](skills/paper-to-slides-architect/SKILL.md) | 导入表格时校验重复表头、缺列和异常行宽。按实际导出文件报告预览状态，统一测试子进程的文本编码。 |
+| 09 | [学术 PPT 生成与编辑](skills/academic-slide-editor/SKILL.md) | 按操作顺序核对同一文本框或表格单元格的连续编辑，保存后回读最终文本，并检查中间记录是否连续。 |
+| 10 | [学术 PPT 模板与格式适配](skills/slide-template-adapter/SKILL.md) | 递归检查组合图形中的文字定位与渲染缺失，按对象修正对应的文本框。 |
+
+在各技能目录运行以下命令复核合成样例。可选依赖和数据格式见对应的 README.md 与 benchmarks/BENCHMARK.md。
+
+```bash
+python -B -m unittest discover -s tests -v
+python -B benchmarks/run_ablation.py
+```
