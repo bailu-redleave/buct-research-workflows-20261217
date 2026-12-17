@@ -111,6 +111,55 @@ class Case(unittest.TestCase):
             self.assertEqual(revised.crop((110,0,220,100)).tobytes(),im.crop((110,0,220,100)).tobytes())
         cfg["figures"][0]["patches"][0]["box"][2]=220
         self.assertEqual(self.build(cfg,"overlap")["completed"],0)
+    def binding(self,source,refs):
+        self.save("slot.svg",'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 160">'+source+'</svg>')
+        self.save("symbol.svg",'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><defs><path id="leaf" d="M1 1H31V31H1Z" fill="#186860"/></defs><use href="#leaf"/></svg>')
+        return {"styles":{},"preview":False,"assets":{"reader":"symbol.svg"},"figures":[{"id":"line","source":"slot.svg",
+               "bindings":[dict(asset="reader",basis="source object key",**b) for b in refs],"expected_assets":{"reader":len(refs)}}]}
+    def test_slots_keep_order_and_text(self):
+        cfg=self.binding('<g transform="translate(5,3)"><rect id="x1" x="25" width="40" height="60" transform="rotate(4)"><title>probe</title></rect><text x="4" y="95">12.4 µA</text><circle id="x2" cx="105" cy="50" r="22"/></g>',[{"id":"x1"},{"id":"x2"}])
+        d=self.build(cfg);self.assertEqual(d["asset_uses"],2,d)
+        q=engine.E.parse(self.out/"line.svg").getroot();engine.check_links(q);m=engine.lookup(q)
+        self.assertEqual([v.get("id") for v in q[0]],["x1",None,"x2"])
+        self.assertEqual(m["x1"].get("transform"),"rotate(4)")
+        self.assertEqual(m["x1"][0].text,"probe");self.assertEqual(q[0][1].text,"12.4 µA")
+        self.assertEqual(m["x2"][-1].get("x"),"83.0")
+        report=read_json(self.out/"series_review.json")[0]
+        self.assertEqual(report["asset_counts"],{"reader":2})
+        self.assertEqual(report["assets"][0]["context_sha256"],report["assets"][1]["context_sha256"])
+    def test_image_placeholder_and_group(self):
+        cfg=self.binding('<image id="img" href="retired.png" x="10" width="50" height="50"/><g id="sym" transform="translate(220 8)"><path d="M0 10L20 60"/></g>',
+            [{"id":"img","kind":"image"},{"id":"sym","box":[0,0,63,63]}])
+        d=self.build(cfg);self.assertEqual(d["changed_objects"],2,d)
+        self.assertNotIn("retired.png",(self.out/"line.svg").read_text(encoding="utf8"))
+        cfg["figures"][0]["bindings"][1].pop("box")
+        self.assertEqual(self.build(cfg,"no-box")["completed"],0)
+    def test_reject_slot_with_protected_descendants(self):
+        cfg=self.binding('<g id="sym"><text>0.9 V</text></g>',[{"id":"sym","box":[0,0,50,40]}])
+        self.assertEqual(self.build(cfg)["completed"],0)
+    def test_reject_in_use_definition(self):
+        cfg=self.binding('<g id="sym"><circle id="child" r="8"/></g><use href="#child" x="90"/>',[{"id":"sym","box":[0,0,60,40]}])
+        self.assertIn("references",self.build(cfg)["warnings"][0])
+    def test_binding_guards(self):
+        cfg=self.binding('<ellipse id="e" rx="50" ry="40" cx="71" cy="73"/>',[{"id":"e"}]);job=cfg["figures"][0];b=job["bindings"][0]
+        for j,(field,value) in enumerate([("basis",""),("box",[2,3,80,50]),("sha256","0"*64),("kind","rect")]):
+            alt=dict(cfg,figures=[dict(job,bindings=[dict(b,**{field:value})])])
+            self.assertEqual(self.build(alt,"refuse"+str(j))["completed"],0)
+        job["expected_assets"]["reader"]=2
+        self.assertIn("counts",self.build(cfg,"count")["warnings"][0])
+    def test_nested_binding_rejected(self):
+        cfg=self.binding('<g id="unit"><circle id="c" cx="12" cy="12" r="10"/></g>',[{"id":"unit","box":[0,0,24,24]},{"id":"c"}])
+        self.assertIn("nested",self.build(cfg)["warnings"][0])
+    def test_png_asset_in_slot(self):
+        try:from PIL import Image
+        except ImportError as e:raise RuntimeError("install Pillow") from e
+        cfg=self.binding('<rect id="p" width="130" height="50"/>',[{"id":"p"}])
+        Image.new("RGBA",(45,30),"#124950").save(self.root/"unit.png");cfg["assets"]["reader"]="unit.png"
+        d=self.build(cfg);self.assertEqual(d["completed"],1,d)
+        self.assertEqual(read_csv(self.out/"asset_map.csv")[0]["sha256"],sha(self.root/"unit.png"))
+    def test_ancestor_visibility(self):
+        cfg=self.binding('<g style="display:none"><rect id="p" width="130" height="50"/></g>',[{"id":"p"}])
+        self.assertIn("hidden",self.build(cfg)["warnings"][0])
 
 if __name__ == "__main__":
     unittest.main()

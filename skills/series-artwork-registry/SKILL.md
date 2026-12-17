@@ -3,7 +3,7 @@ name: series-artwork-registry
 description: >-
   对已有 SVG、局部位图和新增图稿使用同一套对象样式，按原始节点与连线组织素材，保留标签、数值、方向及复用配置，输出可核验的图稿和预览。
 metadata:
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # 按对象和素材清单统一系列科研图的样式
@@ -42,6 +42,22 @@ python3 -B "$S/run.py" init /app/work/plan.json
 ```
 
 mapping 按唯一图元 ID 指向样式。缺少 ID 时先在工作副本按对象和结构补显式标识，保存对应表。选择真正绘制的 path、rect、text 或 tspan 等，检查 transform、层叠规则、父组与子节点的覆盖关系。外部位图引用要用 images 把原始引用精确映射到授权素材，不能按文件名相似替换。preserve_text 按完整 text 检验，expected 检查角色数量。重复定义、未解引用和关键标签缺失应先处理。不能仅改配置、保留原图。
+
+### A2　把已核准的素材放回旧图
+
+只有工单指明一一对应关系、且旧对象确实是可替换的图标或占位符时，才用 bindings。保持原图外层坐标系，不要把旧图当作背景再盖一层白块。例中表头和传感器是两个不同素材。
+
+~~~json
+{"id":"stageA","source":"old.svg","mapping":{"reading":"note"},
+ "bindings":[{"id":"gauge","kind":"rect","asset":"meter","basis":"部件表第 1 行对应 gauge"},
+ {"id":"sensorGroup","kind":"g","box":[0,0,86,72],"asset":"sensor","basis":"原图传感器独立图层"}],
+ "expected_assets":{"meter":1,"sensor":1},"preserve_text":["0.80 mV"]}
+~~~
+
+- 在 assets 中写入 meter 和 sensor 的输入路径。可给每个绑定附 sha256，文件变化会中止本图。expected_assets 是本图全部已登记素材的精确用量，包含 images 和新图的图标，不含原来未登记的内嵌底图。对照实际素材表填写，不能凭数量猜对应关系。
+- rect、circle、ellipse、image 读取原节点在局部坐标系里的外框。独立 g 必须另给局部 x、y、宽、高，不叠加自身或父层变换。保留原层序、标识、变换、可访问性标题与裁切属性。新素材居中等比放入。若不同图标需要统一颜色或线宽，先核准素材文件本身。不要再把绑定 ID 放入 mapping。
+- 跨层引用、待替换组内有科学文字、重叠的父子绑定、缺图或数量不符会让本图进入 held。必须先把文字和箭头分离为未授权修改的同级图元。引用同一个定义的多处图案，若只改一处，应在工作副本中先拆出独立实例。
+- 查看 series_review.json 中每项的 slot_kind、box、basis、sha256、context_sha256 和素材数。外部结构摘要用于检查替换时的其他图元，不能证明渲染后的可见性。并排复核图标与原部件的方向和含义，查看箭头、文字、图例有无被裁切或遮住。
 
 ### B　新增或替换图稿
 

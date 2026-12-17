@@ -6,6 +6,7 @@ from pathlib import Path
 from xml.etree import ElementTree as E
 from caseio import main,child,require,read_json,dump,sha,write_csv,write_text
 from vector import internal,export_svg
+from slots import bind,audit_uses
 SVG="http://www.w3.org/2000/svg"
 XL="http://www.w3.org/1999/xlink"
 E.register_namespace("",SVG);E.register_namespace("xlink",XL)
@@ -89,15 +90,19 @@ def picture(root,path):
     try:
         from PIL import Image
         with Image.open(io.BytesIO(raw)) as im:
-            require(im.getexif().get(274,1)==1,"normalize supplied image orientation")
             im.verify()
+        with Image.open(io.BytesIO(raw)) as im:
+            require(im.getexif().get(274,1)==1,"normalize supplied image orientation")
+            require(getattr(im,"n_frames",1)==1,"use one static image per asset")
+            im.load()
     except ImportError:pass
     return "data:"+mime+";base64,"+base64.b64encode(raw).decode("ascii"),sha(p)
 
-def embed_approved(root,source,aliases,assets):
+def embed_approved(root,source,aliases,assets,job):
     data=child(root,source).read_bytes()
     require(b"<!DOCTYPE" not in data.upper() and b"<!ENTITY" not in data.upper(),"unsupported declarations")
-    doc=E.fromstring(data);embedded=[]
+    doc=E.fromstring(data)
+    embedded=bind(root,doc,job,assets,place_icon,lookup,tag,read_style)
     for n in doc.iter(tag("image")):
         links=[k for k in n.attrib if loc(k)=="href"]
         require(len(links)==1,"one image source required")
@@ -192,9 +197,11 @@ def process(root,job,styles,assets,preview,out):
     identifier=named(job["id"]);notes=[];init=None
     if job.get("source"):
         init=sha(child(root,job["source"]))
-        doc,events=embed_approved(root,job["source"],job.get("images",{}),assets)
-        roles=job["mapping"]
-    else:doc,events,roles=compose(root,job,assets)
+        doc,events=embed_approved(root,job["source"],job.get("images",{}),assets,job)
+        roles=job.get("mapping",{})
+    else:
+        require(not job.get('bindings'),'bindings require an existing SVG source')
+        doc,events,roles=compose(root,job,assets)
     require(roles or events,"empty mapping")
     if any(loc(n.tag)=="style" for n in doc.iter()):notes.append("inspect stylesheet cascade before accepting style changes")
     names=lookup(doc);check_links(doc)
@@ -216,7 +223,7 @@ def process(root,job,styles,assets,preview,out):
     data=E.tostring(doc,encoding="utf-8",xml_declaration=True)
     again=safe_svg(data);check_links(again)
     require(invariant(again,allowed)==locked,"text, geometry, structure or non-target content changed")
-    rerun=lookup(again)
+    rerun=lookup(again);uses=audit_uses(job,events,again)
     for k,desired in allowed.items():
         node=rerun[k];attr=read_style(node.get("style",""))
         require(all(node.get(p)==v and attr.get(p,v)==v for p,v in desired.items()),"style not applied to artwork")
@@ -229,7 +236,8 @@ def process(root,job,styles,assets,preview,out):
         except (OSError,ValueError) as e:notes.append(str(e))
     return {"id":identifier,"source_sha256":init,"file":output.name,"sha256":sha(output),"preview":raster,
             "preserved":labels,"locked_sha256":locked,"actions":actions,"roles":counts,"assets":events,
-            "changed_objects":sum(int(x["changed"]) for x in actions),"review":notes}
+            "changed_objects":sum(int(x["changed"]) for x in actions)+sum("slot_kind" in e for e in events),
+            "asset_counts":uses,"review":notes}
 
 def run(root,cfg,out):
     styles={k:validated(v) for k,v in cfg["styles"].items()};assets=cfg.get("assets",{})
@@ -239,6 +247,7 @@ def run(root,cfg,out):
     for job in figs:
         try:
             if job.get("patches") is not None:
+                require(not job.get("bindings"),"SVG slot bindings cannot be applied to a bitmap")
                 from palette import remap
                 result=remap(root,job,styles,out)
             else:result=process(root,job,styles,assets,cfg.get("preview",True),out)
