@@ -4,6 +4,7 @@ sys.dont_write_bytecode = True
 import math, os, re, io, hashlib, base64, unicodedata, functools, shutil, subprocess
 from pathlib import Path
 from collections import Counter
+from typechain import TypeLine, resolve, face_info
 from html import escape
 from caseio import main,require,child,sha,dump,write_text
 
@@ -88,6 +89,24 @@ def font_for(root,userfont,chars,idx=0):
         if best is None or len(missing)<len(best):best=missing
     raise ValueError("no single font covers the requested characters: "+"".join(sorted(best or needed))[:36])
 
+def choose(root,item,cfg,text):
+    primary=item.get("font",cfg.get("font"))
+    idx=item.get("font_index",cfg.get("font_index",0))
+    try:
+        info=font_for(root,primary,text,idx)
+        return info,[(info[0],idx,info[2])]
+    except ValueError:
+        if not item.get("allow_fallback",cfg.get("allow_fallback",not bool(primary))):raise
+    def options():
+        if primary:yield str(child(root,primary)),idx
+        for f in item.get("fallback_fonts",cfg.get("fallback_fonts",[])):yield str(child(root,f)),0
+        if primary:return
+        for candidate in choices(root,None):yield candidate,0
+        for name in ("segoeui.ttf","seguisym.ttf","calibri.ttf","cambria.ttc","times.ttf","FreeSans.ttf","NotoSansSymbols2-Regular.ttf","DejaVuSans.ttf"):
+            yield name,0
+    faces=resolve(text,child(root,primary) if primary else None,options())
+    return (*faces[0],"run coverage"),faces
+
 def wrap(text,font,width):
     lines=[]
     for para in text.split("\n"):
@@ -106,12 +125,12 @@ def wrap(text,font,width):
     if "".join("".join(lines).split())!="".join(text.split()):return None
     return lines
 
-def fit(fields,font,box,high,low,pad):
+def fit(fields,font,box,high,low,pad,faces=None):
     _,_,F,_,_=libraries()
     w=box[2]-box[0]-2*pad;h=box[3]-box[1]-2*pad
     require(all(type(x) is int for x in (high,low,pad)) and 6<=low<=high<=400 and pad>=0,"check font bounds and padding")
     for px in range(high,low-1,-1):
-        f=F.truetype(font[0],px,index=font[1]);rows=[]
+        f=TypeLine(faces,px) if faces and len(faces)>1 else F.truetype(font[0],px,index=font[1]);rows=[]
         for lang,s in fields:
             lines=wrap(s,f,w)
             if not lines:break
@@ -171,8 +190,8 @@ def run(root,cfg,out):
             require(not any(overlap(box,r) for r in blocks),"intersects protected content")
             require(not any(overlap(box,r) for k,r in enumerate(permitted) if j!=k),"overlapping label boxes")
             lang=item.get("language",cfg["language"]);content=select_text(item,lang)
-            font=font_for(root,item.get("font",cfg.get("font")),"".join(v for _,v in content),item.get("font_index",cfg.get("font_index",0)))
-            f,px,lines=fit(content,font,box,item.get("max_px",cfg.get("max_px",32)),item.get("min_px",cfg.get("min_px",12)),item.get("pad",cfg.get("pad",4)))
+            font,faces=choose(root,item,cfg,"".join(v for _,v in content))
+            f,px,lines=fit(content,font,box,item.get("max_px",cfg.get("max_px",32)),item.get("min_px",cfg.get("min_px",12)),item.get("pad",cfg.get("pad",4)),faces)
             x0,y0,x1,y1=box; w=x1-x0;h=y1-y0
             patch=original.crop(box)
             if plate is not None:
@@ -187,7 +206,9 @@ def run(root,cfg,out):
                 target=(x-x0,y-y0)
                 region=(bb[0]-x0,bb[1]-y0,bb[2]-x0,bb[3]-y0)
                 require(region[0]>=0 and region[1]>=0 and region[2]<=w and region[3]<=h,"ink clipping")
-                glyph=Image.new("L",(w,h),0);Draw.Draw(glyph).text(target,txt,font=f,fill=255)
+                glyph=Image.new("L",(w,h),0)
+                if isinstance(f,TypeLine):f.draw(Draw.Draw(glyph),target,txt)
+                else:Draw.Draw(glyph).text(target,txt,font=f,fill=255)
                 bounds=glyph.getbbox()
                 require(bounds and glyph.getextrema()[1]>70,"line has no visible glyphs")
                 require(bounds[0]>=region[0]-1 and bounds[1]>=region[1]-1 and bounds[2]<=region[2]+1 and bounds[3]<=region[3]+1,"invalid ink metrics")
@@ -203,12 +224,15 @@ def run(root,cfg,out):
                 xy=[bounds[0]+x0,bounds[1]+y0,bounds[2]+x0,bounds[3]+y0]
                 line_evidence.append(dict(language=lng,text=txt,ink_box=xy,pixel_support=changed,contrast=round(ratio,3)))
                 col="#%02x%02x%02x"%ink[:3]
-                local_svg.append(f'<text x="{x}" y="{y+f.getmetrics()[0]}" fill="{col}" font-size="{px}" font-family="{escape(font[2],quote=True)}" xml:space="preserve">{escape(txt)}</text>')
+                if isinstance(f,TypeLine):
+                    local_svg.append(f.svg(x,y,txt,col))
+                    line_evidence[-1]["runs"]=f.record(txt)
+                else:local_svg.append(f'<text x="{x}" y="{y+f.getmetrics()[0]}" fill="{col}" font-size="{px}" font-family="{escape(font[2],quote=True)}" xml:space="preserve">{escape(txt)}</text>')
             require(all(any(l["language"]==k for l in line_evidence) for k,v in content),"missing language line")
             for k,v in content:
                 require("".join(v.split())=="".join("".join(l["text"] for l in line_evidence if l["language"]==k).split()),"text loss")
             base.paste(clear,box);rendered.paste(final,box);mask.paste(255,box);layers.extend(local_svg);painted.append(box)
-            row.update(status="rendered",font=font[2],font_sha256=sha(Path(font[0])),font_check=font[3],px=px,
+            row.update(status="rendered",font_chain=face_info(faces),font=font[2],font_sha256=sha(Path(font[0])),font_check=font[3],px=px,
                        lines=line_evidence,approved=dict(content),changed_from_input=patch.tobytes()!=final.tobytes())
         except (ValueError,OSError,TypeError,KeyError) as exc:
             row["reason"]=str(exc)[:240];issues.append(str(item["id"])+" | "+row["reason"])

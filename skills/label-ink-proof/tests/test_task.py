@@ -127,5 +127,23 @@ class LabelTests(Case):
         self.assertGreaterEqual(len(lanes),2)
         self.assertTrue(all(a["ink_box"][3]<b["ink_box"][1] for a,b in zip(lanes,lanes[1:])))
 
+    def test_chain_wrap_and_fidelity(self):
+        from typechain import TypeLine,resolve
+        text="A12 & Phase"
+        faces=resolve(text,None,((p,0) for p in engine.choices(self.root,None)))
+        line=TypeLine(faces,31)
+        self.assertEqual("".join(a["text"] for a in line.record(text)),text)
+        t=ET.fromstring(line.svg(10,5,text,"#152c43"))
+        self.assertEqual("".join(t.itertext()),text)
+        self.assertGreater(line.getlength(text),30)
+    def test_explicit_unauthorized_font(self):
+        self.fixture();j=self.job();j["font"]="missing-font.ttf"
+        d=self.build(j)
+        self.assertEqual(d["rendered"],0)
+        self.assertEqual(d["changed_pixels"],0)
+    def test_no_false_success_without_faces(self):
+        from typechain import resolve
+        with self.assertRaises(ValueError):resolve("V",None,[])
+
 if __name__ == "__main__":
     unittest.main()
