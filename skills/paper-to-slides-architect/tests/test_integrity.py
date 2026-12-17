@@ -6,7 +6,10 @@ import ppt_engine as e
 
 class Integrity(unittest.TestCase):
     def test_table_source_columns_and_rows(self):
-        from pptx import Presentation
+        try:
+            from pptx import Presentation
+        except ImportError as exc:
+            self.fail(f"Install python-pptx to run the table regression test: {exc}")
         import native_deck as nd
         deck = Presentation()
         slide = deck.slides.add_slide(deck.slide_layouts[6])
