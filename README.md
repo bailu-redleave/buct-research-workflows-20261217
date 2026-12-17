@@ -32,3 +32,19 @@
 python -B -m unittest discover -s tests -v
 python -B benchmarks/run_ablation.py
 ```
+
+## 北化第二期独立修订版 v4.1.3
+
+本组以 [Research Skill Contributors 的 v4.1.0 源码](https://github.com/MI2007-commits/buct-ppt-skills/tree/d924eccc82b8ac35b1fe220ee69f168ddede1182/skills) 为起点，沿用 MIT 许可。各版本独立保存，原有目录保持不变。下表中的测试使用本地合成数据。
+
+| 题号 | 使用说明 | 测试数 | 主要改动 |
+| --- | --- | ---: | --- |
+| 01 | [科研数据清洗与处理](skills/scientific-data-cleaner-v413/SKILL.md) | 9 | 重名列、空表头和自动生成的列名不再相互覆盖。保留超出表头的单元格，短行补空并记录结构变化。 |
+| 02 | [统计分析与结果解读](skills/statistical-analysis-interpreter-v413/SKILL.md) | 64 | 保留微量组间差异与自助法区间的计算精度，避免按六位小数提前舍入为零。 |
+| 03 | [科研数据可视化](skills/research-data-visualizer-v413/SKILL.md) | 23 | 两组方差都为零时停用无法估计的 Welch 检验，不绘制显著性星号。仅用可估计的比较做 Holm 校正，保留微量均差。 |
+| 04 | [科研多步骤数据分析](skills/multistep-scientific-data-analysis-v413/SKILL.md) | 67 | 按指定的 Spearman 方法报告主检验结果，允许通过 primary_test 明确覆盖。 |
+| 05 | [科研绘图·系列图素材与风格统一](skills/figure-series-style-unifier-v413/SKILL.md) | 21 | 合成颜色透明通道与原有填充、描边透明度。重复处理保持不变，并兼容忽略行内透明度的 SVG 渲染器。 |
+| 06 | [科研绘图·文字修正与中英双语排版](skills/figure-text-bilingual-fixer-v413/SKILL.md) | 31 | 修正高分辨率画布右下边缘的坐标舍入，确保最末像素映射到 0–1000 范围内。 |
+| 08 | [论文转学术 PPT](skills/paper-to-slides-architect-v413/SKILL.md) | 34 | 表格保留空值和真实零值，校验表头与选列，分配列宽时保留最小宽度。 |
+| 09 | [学术 PPT 生成与编辑](skills/academic-slide-editor-v413/SKILL.md) | 33 | 按对象核对连续编辑的中间值，重开演示稿时只用最终值验收，保留修改历史。 |
+| 10 | [学术 PPT 模板与格式适配](skills/slide-template-adapter-v413/SKILL.md) | 36 | 迁移整页时检测版式和母版中的可见文字横幅，在页眉与页脚之间等比缩放正文。 |
