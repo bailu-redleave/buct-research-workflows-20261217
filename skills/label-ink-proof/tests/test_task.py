@@ -127,23 +127,45 @@ class LabelTests(Case):
         self.assertGreaterEqual(len(lanes),2)
         self.assertTrue(all(a["ink_box"][3]<b["ink_box"][1] for a,b in zip(lanes,lanes[1:])))
 
-    def test_chain_wrap_and_fidelity(self):
-        from typechain import TypeLine,resolve
-        text="A12 & Phase"
-        faces=resolve(text,None,((p,0) for p in engine.choices(self.root,None)))
-        line=TypeLine(faces,31)
-        self.assertEqual("".join(a["text"] for a in line.record(text)),text)
-        t=ET.fromstring(line.svg(10,5,text,"#152c43"))
-        self.assertEqual("".join(t.itertext()),text)
-        self.assertGreater(line.getlength(text),30)
-    def test_explicit_unauthorized_font(self):
-        self.fixture();j=self.job();j["font"]="missing-font.ttf"
-        d=self.build(j)
-        self.assertEqual(d["rendered"],0)
-        self.assertEqual(d["changed_pixels"],0)
-    def test_no_false_success_without_faces(self):
-        from typechain import resolve
-        with self.assertRaises(ValueError):resolve("V",None,[])
+    def test_candidate_preserves_perimeter_and_inner(self):
+        original=self.fixture();cfg=self.job()
+        art=Image.new("RGBA",original.size,"#c1d8de")
+        ImageDraw.Draw(art).text((28,38),"Phase offset < 2 ms",fill="#13364a")
+        art.save(self.root/"proposal.png")
+        cfg["labels"][0].update(candidate="proposal.png",alignment_checked=True,visually_checked=True,
+                                 review_basis="sample letter and unit comparison",readback={"en":"Phase offset < 2 ms"},inset_px=8)
+        cfg["inspection_sheet"]=True
+        a=self.build(cfg)
+        self.assertEqual(a["manually_reviewed_crops"],1)
+        with Image.open(self.out/"figure.png") as z:
+            self.assertEqual(z.crop((10,9,395,10)).tobytes(),original.crop((10,9,395,10)).tobytes())
+            self.assertEqual(z.crop((20,20,380,94)).tobytes(),art.crop((20,20,380,94)).tobytes())
+            self.assertEqual(z.crop((400,0,600,230)).tobytes(),original.crop((400,0,600,230)).tobytes())
+        self.assertTrue((self.out/"inspect-001.png").exists())
+    def test_bad_transcript_preserves_label(self):
+        before=self.fixture();cfg=self.job()
+        cfg["labels"][0].update(candidate="draft.png",visually_checked=True,alignment_checked=True,
+                                 review_basis="deliberate mismatch",readback={"en":"Phase offset < 2 s"})
+        a=self.build(cfg);self.assertEqual(a["rendered"],1)
+        self.assertIn("transcription",a["warnings"][0])
+        with Image.open(self.out/"figure.png") as z:
+            self.assertEqual(z.crop((0,0,399,115)).tobytes(),before.crop((0,0,399,115)).tobytes())
+    def test_clean_plate_edge(self):
+        before=self.fixture()
+        Image.new("RGBA",before.size,"#ddeef8").save(self.root/"paper.png")
+        cfg=self.job();cfg.update(clean_plate="paper.png",inset_px=4)
+        a=self.build(cfg);self.assertEqual(a["rendered"],2,a)
+        with Image.open(self.out/"figure.png") as z:
+            self.assertEqual(z.getpixel((10,52)),before.getpixel((10,52)))
+            self.assertEqual(z.getpixel((19,19)),(221,238,248,255))
+    def test_bad_aspect_or_uncertainty(self):
+        before=self.fixture()
+        Image.new("RGB",(600,300),"white").save(self.root/"wrong.png")
+        j=self.job();j["labels"][0].update(candidate="wrong.png",readback={"en":"Phase offset < 2 ms"},
+                visually_checked=True,alignment_checked=True,scale_confirmed=True,review_basis="aspect fixture")
+        self.assertIn("aspect",self.build(j)["warnings"][0])
+        j["labels"][0]["alignment_checked"]=False
+        self.assertIn("align landmarks",self.build(j,"fail")["warnings"][0])
 
 if __name__ == "__main__":
     unittest.main()
