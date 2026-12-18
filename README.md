@@ -48,3 +48,21 @@ python -B benchmarks/run_ablation.py
 | 08 | [论文转学术 PPT](skills/paper-to-slides-architect-v413/SKILL.md) | 34 | 表格保留空值和真实零值，校验表头与选列，分配列宽时保留最小宽度。 |
 | 09 | [学术 PPT 生成与编辑](skills/academic-slide-editor-v413/SKILL.md) | 33 | 按对象核对连续编辑的中间值，重开演示稿时只用最终值验收，保留修改历史。 |
 | 10 | [学术 PPT 模板与格式适配](skills/slide-template-adapter-v413/SKILL.md) | 36 | 迁移整页时检测版式和母版中的可见文字横幅，在页眉与页脚之间等比缩放正文。 |
+
+## 北化第二期 v4.2.0
+
+本版基于 [Research Skill Contributors 的 v4.1.0 源码](https://github.com/MI2007-commits/buct-ppt-skills/tree/d924eccc82b8ac35b1fe220ee69f168ddede1182/skills)，合并了[仓库已有的 v4.1.3 修复](https://github.com/bailu-redleave/buct-research-workflows-20261217/tree/73a361268cc936b18b4c8a494ae4efd908769d16/skills)。本次修订由 AI 辅助完成，各题保留原 MIT 许可证。
+
+九题使用独立目录。下表记录本地单元测试和额外边界检查的通过项数，两类检查使用合成数据，部分场景相同。进入对应目录后可运行 `python -B -m unittest discover -s tests -v` 和 `python -B benchmarks/run_ablation.py`。
+
+| 题号 | 操作说明 | 单元测试 | 边界检查 | 变更 |
+|---|---|---:|---:|---|
+| 01 | [科研数据清洗与处理](skills/scientific-data-cleaner-v420/SKILL.md) | 11 | 2 | 共享单位列发生换算冲突时，自动为各指标拆分单位列并保留原始单位。保留重复、缺失表头及超出原始列宽的单元格。 |
+| 02 | [统计分析与结果解读](skills/statistical-analysis-interpreter-v420/SKILL.md) | 66 | 2 | SQLite 查询结果有同名列时要求明确别名，防止转换成字典后字段丢失。保留微量组间差和重采样区间的数值精度。 |
+| 03 | [科研数据可视化](skills/research-data-visualizer-v420/SKILL.md) | 25 | 2 | 混合时间轴保留基线及全部有效时间点。区分中位数与均值的区间口径，排除方差不足的 Welch 检验。 |
+| 04 | [科研多步骤数据分析](skills/multistep-scientific-data-analysis-v420/SKILL.md) | 69 | 4 | 同源快照对账检查行内容与重复次数，区分无法核验的来源。阶段文件按交付要求生成别名，缺失必交项时按契约报告失败。 |
+| 05 | [科研绘图·系列图素材与风格统一](skills/figure-series-style-unifier-v420/SKILL.md) | 23 | 2 | 替换 SVG 素材时保留嵌套文字及其坐标变换。按逐图数量要求检查缺失图件，并合成颜色和画笔的透明度。 |
+| 06 | [科研绘图·文字修正与中英双语排版](skills/figure-text-bilingual-fixer-v420/SKILL.md) | 32 | 1 | 最终读图记录与原确认标记冲突时撤销该标签的核验，保留其余已确认标签。修正高分辨率画布边缘坐标。 |
+| 08 | [论文转学术 PPT](skills/paper-to-slides-architect-v420/SKILL.md) | 35 | 1 | 原生图表按列识别小数逗号与千位分隔，支持显式指定小数符号。表格区分空值与真实零，保留最小列宽。 |
+| 09 | [学术 PPT 生成与编辑](skills/academic-slide-editor-v420/SKILL.md) | 33 | 1 | 连续修改同一文本框或单元格时，核对原稿、操作衔接与最终回读值，保留每一步的变更记录。 |
+| 10 | [学术 PPT 模板与格式适配](skills/slide-template-adapter-v420/SKILL.md) | 38 | 2 | 迁移水平线和竖线时保留原生线段，按母版横幅限制正文排布范围。备用网格和整页等比迁移都避开页眉页脚。 |
